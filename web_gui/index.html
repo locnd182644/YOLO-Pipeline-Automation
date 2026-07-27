@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YOLO Studio - Auto-Training Pipeline Dashboard</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Chart.js for metric visualisations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">
+          <i class="fa-solid fa-bolt"></i>
+        </div>
+        <div class="brand-text">
+          <h2>YOLO Studio</h2>
+          <span class="version-badge">v1.0 Pipeline GUI</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="dashboard">
+          <i class="fa-solid fa-chart-line"></i>
+          <span>Pipeline Control</span>
+        </button>
+        <button class="nav-item" data-tab="review">
+          <i class="fa-solid fa-object-group"></i>
+          <span>Human Review Queue</span>
+          <span class="badge" id="review-badge-count">0</span>
+        </button>
+        <button class="nav-item" data-tab="config">
+          <i class="fa-solid fa-sliders"></i>
+          <span>Config & Parameters</span>
+        </button>
+        <button class="nav-item" data-tab="evaluation">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>Regression Gate</span>
+        </button>
+        <button class="nav-item" data-tab="history">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>Model History</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-card">
+          <div class="status-header">
+            <span class="status-dot green" id="sys-status-dot"></span>
+            <span class="status-title" id="sys-status-text">Ready</span>
+          </div>
+          <div class="status-detail">
+            <div>Current Model: <strong id="current-model-tag">v1.1</strong></div>
+            <div>Target Version: <strong id="next-model-tag">v1.2</strong></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="header-title">
+          <h1 id="page-title">Pipeline Control Center</h1>
+          <p id="page-subtitle">Quản lý toàn bộ quy trình tự động huấn luyện YOLO từ thu thập dữ liệu đến đánh giá mô hình</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-outline" id="btn-refresh-status">
+            <i class="fa-solid fa-rotate"></i> Làm mới
+          </button>
+          <button class="btn btn-primary" id="btn-run-full-pipeline">
+            <i class="fa-solid fa-play"></i> Run Full Pipeline (dvc repro)
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB 1: DASHBOARD / PIPELINE CONTROL -->
+      <section class="tab-content active" id="tab-dashboard">
+        <!-- Overview Stats Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon incoming">
+              <i class="fa-solid fa-cloud-arrow-up"></i>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Ảnh mới (Incoming)</span>
+              <h3 class="stat-value" id="stat-incoming-count">0</h3>
+              <span class="stat-sub">data/raw/incoming</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon review">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Cần kiểm duyệt (Needs Review)</span>
+              <h3 class="stat-value" id="stat-needs-review-count">0</h3>
+              <span class="stat-sub">Đang chờ con người xác nhận</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon auto-accepted">
+              <i class="fa-solid fa-circle-check"></i>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Tự động duyệt (Auto Accepted)</span>
+              <h3 class="stat-value" id="stat-auto-accepted-count">0</h3>
+              <span class="stat-sub">Độ tin cậy ≥ CONF_HIGH</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon holdout">
+              <i class="fa-solid fa-lock"></i>
+            </div>
+            <div class="stat-info">
+              <span class="stat-label">Fixed Holdout Test Set</span>
+              <h3 class="stat-value" id="stat-holdout-count">0</h3>
+              <span class="stat-sub">Bộ test cố định - Không sửa đổi</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DAG Visual Pipeline Stepper -->
+        <div class="card glass-card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-diagram-project"></i> Quy Trình Tự Động Huấn Luyện (DVC DAG)</h3>
+            <span class="badge blue">5 Bước Chuẩn ISO/MLOps</span>
+          </div>
+          <div class="pipeline-stepper">
+            <div class="step-box" id="step-card-01">
+              <div class="step-number">01</div>
+              <div class="step-details">
+                <h4>01_autolabel</h4>
+                <p>Gán nhãn tự động & Lọc độ tin cậy (Confidence Routing)</p>
+              </div>
+              <button class="btn btn-sm btn-outline btn-step" onclick="triggerStep('01')">Chạy Bước 1</button>
+            </div>
+            <div class="step-connector"></div>
+
+            <div class="step-box" id="step-card-02">
+              <div class="step-number">02</div>
+              <div class="step-details">
+                <h4>02_convert</h4>
+                <p>Chuyển đổi Labelme JSON ➔ YOLO txt format</p>
+              </div>
+              <button class="btn btn-sm btn-outline btn-step" onclick="triggerStep('02')">Chạy Bước 2</button>
+            </div>
+            <div class="step-connector"></div>
+
+            <div class="step-box" id="step-card-03">
+              <div class="step-number">03</div>
+              <div class="step-details">
+                <h4>03_merge</h4>
+                <p>Gộp dữ liệu & Đánh phiên bản DVC (Tag dataset)</p>
+              </div>
+              <button class="btn btn-sm btn-outline btn-step" onclick="triggerStep('03')">Chạy Bước 3</button>
+            </div>
+            <div class="step-connector"></div>
+
+            <div class="step-box" id="step-card-04">
+              <div class="step-number">04</div>
+              <div class="step-details">
+                <h4>04_train</h4>
+                <p>Fine-tune từ mô hình hiện tại (Never train from scratch)</p>
+              </div>
+              <button class="btn btn-sm btn-outline btn-step" onclick="triggerStep('04')">Chạy Bước 4</button>
+            </div>
+            <div class="step-connector"></div>
+
+            <div class="step-box" id="step-card-05">
+              <div class="step-number">05</div>
+              <div class="step-details">
+                <h4>05_evaluate</h4>
+                <p>Đánh giá trên Holdout Test Set & Cổng Kiểm Duyệt mAP</p>
+              </div>
+              <button class="btn btn-sm btn-outline btn-step" onclick="triggerStep('05')">Chạy Bước 5</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Upload & Terminal Split Section -->
+        <div class="grid-2col">
+          <!-- Upload Area -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-file-arrow-up"></i> Tải Dữ Liệu Mới Vào Pipeline</h3>
+            </div>
+            <div class="dropzone" id="dropzone">
+              <i class="fa-solid fa-images drop-icon"></i>
+              <p class="drop-text">Kéo thả ảnh hoặc <strong>Click để chọn ảnh</strong></p>
+              <span class="drop-hint">Hỗ trợ: .jpg, .png, .bmp. Ảnh sẽ lưu vào <code>data/raw/incoming/</code></span>
+              <input type="file" id="file-input" multiple accept="image/*" style="display:none;">
+            </div>
+            <div id="upload-status-msg" class="alert-msg hidden"></div>
+          </div>
+
+          <!-- Execution Console -->
+          <div class="card console-card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-terminal"></i> Terminal Console Output</h3>
+              <button class="btn btn-sm btn-outline" onclick="clearConsole()"><i class="fa-solid fa-eraser"></i> Xóa log</button>
+            </div>
+            <pre class="console-output" id="console-logs">Pipeline log output will appear here...</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: HUMAN REVIEW QUEUE -->
+      <section class="tab-content" id="tab-review">
+        <div class="review-layout">
+          <!-- Left Sidebar File List -->
+          <div class="review-sidebar card">
+            <div class="card-header">
+              <h3>Danh Sách Chờ Kiểm Duyệt</h3>
+              <span class="badge yellow" id="review-count-badge">0 ảnh</span>
+            </div>
+            <div class="search-box">
+              <input type="text" id="review-search" placeholder="Tìm tên ảnh...">
+            </div>
+            <div class="review-file-list" id="review-file-list">
+              <div class="empty-state">Đang tải danh sách...</div>
+            </div>
+          </div>
+
+          <!-- Main Annotation Canvas Area -->
+          <div class="review-main card">
+            <div class="card-header" id="review-main-header">
+              <div>
+                <h3 id="current-review-filename">Chưa chọn ảnh</h3>
+                <span class="sub-text" id="current-review-info">Vui lòng chọn ảnh từ danh sách bên trái</span>
+              </div>
+              <div class="review-tools">
+                <select id="class-selector" class="form-control inline">
+                  <!-- Dynamic classes -->
+                </select>
+                <button class="btn btn-outline" id="btn-add-box"><i class="fa-solid fa-plus"></i> Vẽ Khung Mới</button>
+                <button class="btn btn-primary" id="btn-save-review"><i class="fa-solid fa-check"></i> Duyệt & Lưu (Move to Reviewed)</button>
+              </div>
+            </div>
+
+            <div class="annotation-wrapper" id="annotation-wrapper">
+              <div class="canvas-container" id="canvas-container">
+                <img id="review-image" src="" alt="Review image display" class="hidden">
+                <canvas id="annotation-canvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Annotation List Table below Canvas -->
+            <div class="bounding-boxes-list">
+              <h4>Danh Sách Khung Nhãn Trong Ảnh (Bounding Boxes)</h4>
+              <table class="data-table" id="shapes-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Nhãn Class</th>
+                    <th>Tọa độ (Xmin, Ymin, Xmax, Ymax)</th>
+                    <th>Độ tin cậy (Conf)</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="shapes-table-body">
+                  <tr><td colspan="5" class="text-center">Chưa có khung nhãn nào được tạo</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CONFIG & PARAMETERS -->
+      <section class="tab-content" id="tab-config">
+        <div class="grid-2col">
+          <!-- params.yaml & autolabel.yaml -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-gear"></i> Cấu Hình Autolabel & Phiên Bản</h3>
+              <span class="badge blue">params.yaml & autolabel.yaml</span>
+            </div>
+            <form id="form-autolabel-config">
+              <div class="form-group">
+                <label>Phiên Bản Hiện Tại (params.yaml -> prev):</label>
+                <input type="text" id="cfg-prev-ver" class="form-control" placeholder="v1.1">
+              </div>
+              <div class="form-group">
+                <label>Phiên Bản Tiếp Theo (params.yaml -> new):</label>
+                <input type="text" id="cfg-new-ver" class="form-control" placeholder="v1.2">
+                <small class="form-hint">Dùng MINOR bump (v1.1 -> v1.2) cho dữ liệu mới cùng class. Dùng MAJOR bump (v2.0) khi thay đổi danh sách class.</small>
+              </div>
+              <div class="form-group">
+                <label>Ngưỡng Tin Cẩn Cao (CONF_HIGH - Hard Rule #3):</label>
+                <input type="number" step="0.05" id="cfg-conf-high" class="form-control" value="0.6">
+                <small class="form-hint">Mọi phát hiện ≥ CONF_HIGH mới được tự động duyệt vào auto_accepted/.</small>
+              </div>
+              <div class="form-group">
+                <label>Ngưỡng Nhiễu Thấp (CONF_LOW):</label>
+                <input type="number" step="0.05" id="cfg-conf-low" class="form-control" value="0.25">
+                <small class="form-hint">Phát hiện dưới mức này sẽ bị loại bỏ hoàn toàn.</small>
+              </div>
+              <div class="form-group">
+                <label>Kích Thước Ảnh Suy Luận (imgsz):</label>
+                <input type="number" id="cfg-autolabel-imgsz" class="form-control" value="640">
+              </div>
+              <div class="form-group">
+                <label>Thiết Bị Suy Luận (device):</label>
+                <input type="text" id="cfg-autolabel-device" class="form-control" value="0" placeholder="0 hoặc cpu">
+              </div>
+              <div class="form-group">
+                <label>Ngưỡng Trùng Lắp (iou):</label>
+                <input type="number" step="0.05" id="cfg-autolabel-iou" class="form-control" value="0.5">
+              </div>
+              <div class="form-group">
+                <label>Số Lượng Phát Hiện Tối Đa (max_det):</label>
+                <input type="number" id="cfg-autolabel-max-det" class="form-control" value="300">
+              </div>
+              <div class="form-group">
+                <label>Trọng Số Dự Phòng (pretrained_fallback):</label>
+                <input type="text" id="cfg-autolabel-pretrained-fallback" class="form-control" value="models/yolo11n.pt">
+              </div>
+              <div class="form-group">
+                <label>Danh Sách Các Lớp (Classes):</label>
+                <textarea id="cfg-classes-list" class="form-control code-font" rows="3" placeholder="Hole&#10;Screw"></textarea>
+                <small class="form-hint text-warning"><i class="fa-solid fa-triangle-exclamation"></i> Chú ý: Thay đổi class cần relabel toàn bộ dữ liệu & tăng MAJOR version!</small>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="saveAutolabelConfig()">Lưu Cấu Hình Autolabel</button>
+            </form>
+          </div>
+
+          <!-- training.yaml -->
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-sliders"></i> Cấu Hình Huấn Luyện (training.yaml)</h3>
+              <span class="badge purple">Training Hyperparameters</span>
+            </div>
+            <form id="form-training-config">
+              <div class="form-group">
+                <label>Số Epoch Huấn Luyện (epochs):</label>
+                <input type="number" id="cfg-train-epochs" class="form-control" value="50">
+              </div>
+              <div class="form-group">
+                <label>Kích Thước Ảnh (image size):</label>
+                <input type="number" id="cfg-train-imgsz" class="form-control" value="640">
+              </div>
+              <div class="form-group">
+                <label>Kích Thước Batch (batch):</label>
+                <input type="number" id="cfg-train-batch" class="form-control" value="16">
+              </div>
+              <div class="form-group">
+                <label>Tốc Độ Học Ban Đầu (lr0):</label>
+                <input type="number" step="0.0001" id="cfg-train-lr0" class="form-control" value="0.001">
+              </div>
+              <div class="form-group">
+                <label>Tỷ Lệ Tốc Độ Học Cuối (lrf):</label>
+                <input type="number" step="0.01" id="cfg-train-lrf" class="form-control" value="0.01">
+              </div>
+              <div class="form-group">
+                <label>Số Epoch Kiên Nhẫn (patience):</label>
+                <input type="number" id="cfg-train-patience" class="form-control" value="10">
+              </div>
+              <div class="form-group">
+                <label>Số Lượng Workers (workers):</label>
+                <input type="number" id="cfg-train-workers" class="form-control" value="8">
+              </div>
+              <div class="form-group">
+                <label>Thiết Bị Huấn Luyện (device):</label>
+                <input type="text" id="cfg-train-device" class="form-control" value="0">
+              </div>
+              <div class="form-group">
+                <label>Seed (Ngẫu Nhiên):</label>
+                <input type="number" id="cfg-train-seed" class="form-control" value="42">
+              </div>
+              <div class="form-group">
+                <label>Trọng Số Huấn Luyện Dự Phòng (pretrained_fallback):</label>
+                <input type="text" id="cfg-train-pretrained-fallback" class="form-control" value="models/yolo11n.pt">
+              </div>
+              <div class="form-group">
+                <label>Bộ Tối Ưu (optimizer):</label>
+                <select id="cfg-train-optimizer" class="form-control">
+                  <option value="AdamW">AdamW</option>
+                  <option value="SGD">SGD</option>
+                  <option value="Adam">Adam</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Ngưỡng Cổng Suy Giảm mAP (Regression Gate Threshold - Hard Rule #4):</label>
+                <input type="number" step="0.005" id="cfg-eval-threshold" class="form-control" value="0.01">
+                <small class="form-hint">Nếu new_mAP50 &lt; old_mAP50 - threshold, hệ thống sẽ BLOCK không promote mô hình.</small>
+              </div>
+              <div class="form-group">
+                <label>Kích Thước Ảnh Đánh Giá (evaluation.imgsz):</label>
+                <input type="number" id="cfg-eval-imgsz" class="form-control" value="640">
+              </div>
+              <div class="form-group">
+                <label>Thiết Bị Đánh Giá (evaluation.device):</label>
+                <input type="text" id="cfg-eval-device" class="form-control" value="0">
+              </div>
+              <div class="form-group">
+                <label>Đường Dẫn Holdout YAML (evaluation.holdout_data_yaml):</label>
+                <input type="text" id="cfg-eval-holdout-data-yaml" class="form-control" value="data/datasets/holdout_test/data.yaml">
+              </div>
+              <button type="button" class="btn btn-primary" onclick="saveTrainingConfig()">Lưu Cấu Hình Training</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: REGRESSION GATE & EVALUATION -->
+      <section class="tab-content" id="tab-evaluation">
+        <div class="card glass-card eval-summary-card">
+          <div class="eval-gate-header">
+            <div>
+              <h3><i class="fa-solid fa-shield-halved"></i> Cổng Kiểm Duyệt Suy Giảm (Regression Gate Evaluation)</h3>
+              <p>So sánh mô hình mới <strong><span id="eval-new-ver">v1.2</span></strong> với mô hình sản xuất <strong><span id="eval-old-ver">v1.1</span></strong> trên tập <strong>Fixed Holdout Test Set</strong></p>
+            </div>
+            <div class="gate-status-badge" id="gate-decision-badge">
+              <i class="fa-solid fa-spinner fa-spin"></i> Chưa Đánh Giá
+            </div>
+          </div>
+
+          <div class="eval-metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">mAP50 Mô Hình Mới</span>
+              <h2 class="metric-val" id="val-new-map">--</h2>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">mAP50 Mô Hình Cũ</span>
+              <h2 class="metric-val" id="val-old-map">--</h2>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Chênh Lệch (delta_mAP50)</span>
+              <h2 class="metric-val" id="val-delta-map">--</h2>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Ngưỡng Cho Phép (Threshold)</span>
+              <h2 class="metric-val" id="val-threshold">0.01</h2>
+            </div>
+          </div>
+
+          <div class="action-bar-promote" id="promotion-action-bar">
+            <div class="promote-info">
+              <h4 id="promote-title">Mô hình mới đáp ứng tiêu chuẩn sản xuất!</h4>
+              <p id="promote-desc">Sẵn sàng để đưa phiên bản này lên <code>models/current</code> và gắn tag DVC/Git.</p>
+            </div>
+            <button class="btn btn-success btn-lg" id="btn-promote-model" onclick="promoteCurrentModel()">
+              <i class="fa-solid fa-upload"></i> Promote Lên Production (Symlink + Tag)
+            </button>
+          </div>
+        </div>
+
+        <div class="grid-2col margin-top">
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-chart-column"></i> Biểu Đồ So Sánh mAP50</h3>
+            </div>
+            <div class="chart-container">
+              <canvas id="mapChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fa-solid fa-triangle-exclamation"></i> Hướng Dẫn Xử Lý Khi Cổng Bị Block</h3>
+            </div>
+            <div class="runbook-guide">
+              <div class="guide-item">
+                <i class="fa-solid fa-1"></i>
+                <div>
+                  <strong>Kiểm tra nhãn auto_accepted:</strong>
+                  <p>Có thể một vài ảnh bị gán nhãn sai lọt vào auto_accepted. Kiểm tra và chuyển về <code>reviewed/</code>.</p>
+                </div>
+              </div>
+              <div class="guide-item">
+                <i class="fa-solid fa-2"></i>
+                <div>
+                  <strong>Tăng CONF_HIGH:</strong>
+                  <p>Nếu mô hình gán nhãn tự động quá tự tin, hãy nâng CONF_HIGH trong <code>configs/autolabel.yaml</code>.</p>
+                </div>
+              </div>
+              <div class="guide-item">
+                <i class="fa-solid fa-3"></i>
+                <div>
+                  <strong>Rollback mô hình:</strong>
+                  <p>Nếu cần quay lại phiên bản ổn định trước đó, chuyển sang tab "Model History" để Rollback.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: MODEL HISTORY & ROLLBACK -->
+      <section class="tab-content" id="tab-history">
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fa-solid fa-clock-rotate-left"></i> Lịch Sử Phiên Bản Mô Hình & Quản Lý Rollback</h3>
+            <span class="badge blue">DVC & Symlink Versioning</span>
+          </div>
+
+          <table class="data-table" id="history-table">
+            <thead>
+              <tr>
+                <th>Phiên bản</th>
+                <th>Kích thước (.pt)</th>
+                <th>mAP50 Holdout</th>
+                <th>Trạng thái</th>
+                <th>Quyết định Eval</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body">
+              <tr><td colspan="6" class="text-center">Đang tải lịch sử phiên bản...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js?v=1.0.1"></script>
+</body>
+</html>

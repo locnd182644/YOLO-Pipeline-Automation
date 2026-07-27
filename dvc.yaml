@@ -24,7 +24,7 @@ stages:
       python scripts/03_merge_and_version.py
       --prev ${versions.prev}
       --new ${versions.new}
-      --no-dvc --no-tag
+      --no-dvc --no-tag --allow-major
     params:
       - versions.prev
       - versions.new

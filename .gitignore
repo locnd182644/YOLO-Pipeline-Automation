@@ -217,17 +217,7 @@ mlartifacts/
 wandb/
 
 # Image + label payloads (DVC-tracked)
-data/raw/**/*.jpg
-data/raw/**/*.jpeg
-data/raw/**/*.png
-data/raw/**/*.bmp
-data/labeled/**/*.jpg
-data/labeled/**/*.jpeg
-data/labeled/**/*.png
-data/labeled/**/*.json
-data/labeled/**/*.txt
-data/datasets/**/images/**
-data/datasets/**/labels/**
+data/
 
 # DVC
 /.dvc/cache
@@ -236,3 +226,10 @@ data/datasets/**/labels/**
 
 # Always keep directory scaffolding
 !.gitkeep
+
+# Temporary files
+tmp/
+
+# Artifacts from training runs (e.g., checkpoints, logs, etc.)
+artifacts/
+models/
